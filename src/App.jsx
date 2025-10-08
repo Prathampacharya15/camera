@@ -125,6 +125,7 @@ export default function App() {
   const [animation, setAnimation] = useState("FlyIn");
   const [selectedFont, setSelectedFont] = useState("Arial");
   const [trigger, setTrigger] = useState(0);
+  const [controlMode,setControlMode] = useState("Orbit")
 
   // GUI & controls
   const guiRef = useRef(null);
@@ -237,11 +238,17 @@ export default function App() {
 
   return (
     <div style={{ width: "100%", height: "100vh", background: "#111" }}>
+    <div style={{ position: "absolute", top: 10, left: 10, display: "flex", gap: "10px", zIndex: 1 }}>
+  <button onClick={() => setControlMode("orbit")}>Orbit Controls</button>
+  <button onClick={() => setControlMode("fly")}>Fly Controls</button>
+</div>
+
       <TextScene
         text={text}
         animation={animation}
         trigger={trigger}
         font={selectedFont}
+        controlMode={controlMode}
         onComplete={() => setCurrentIndex((i) => i + 1)}
       />
     </div>

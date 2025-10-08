@@ -70,10 +70,11 @@ export default function TextScene({
   animation,
   trigger,
   font,
+  controlMode,
   onComplete,
   fadeDuration = 0.5
 }) {
-  const { mountRef, canvasRef, textureRef } = useThreeScene();
+  const { mountRef, canvasRef, textureRef } = useThreeScene(controlMode);
   const lettersRef = useLetters(text, canvasRef, font);
 
   // --- Redraw function ---

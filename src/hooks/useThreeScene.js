@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls";
 import { FlyControls } from "three/examples/jsm/controls/FlyControls";
 import { gsap } from "gsap";
 import indiaMap from "../assets/india_map.webp";
 
-export function useThreeScene() {
+export function useThreeScene(controlMode) {
   const mountRef = useRef();
   const canvasRef = useRef();
   const textureRef = useRef();
@@ -23,31 +24,37 @@ export function useThreeScene() {
       0.1,
       1000
     );
-    camera.position.set(0, 100, 150); // start in front of plane
-    camera.lookAt(0, 0, 0);
+    camera.position.set(0, 0, 200);
 
     // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
 
-    // FlyControls
-    const controls = new FlyControls(camera, renderer.domElement);
-    controls.movementSpeed = 30;
-    controls.rollSpeed = Math.PI / 6;
-    controls.dragToLook = true;
-    controls.autoForward = false;
+    // Controls
+    const orbitControls = new OrbitControls(camera, renderer.domElement);
+    orbitControls.target.set(0, 0, 0);
+    orbitControls.enableDamping = true;
+    orbitControls.dampingFactor = 0.05;
+    orbitControls.enableZoom = true;
+    orbitControls.enablePan = true;
+    orbitControls.maxPolarAngle = Math.PI / 2;
+    orbitControls.minPolarAngle = 0;
+
+    const flyControls = new FlyControls(camera, renderer.domElement);
+    flyControls.movementSpeed = 50;
+    flyControls.rollSpeed = Math.PI / 12;
+    flyControls.dragToLook = true;
+    flyControls.autoForward = false;
+    flyControls.enabled = false;
+
+    const clock = new THREE.Clock();
 
     // Lights
     scene.add(new THREE.AmbientLight(0xffffff, 1));
     const directionalLight = new THREE.DirectionalLight(0xffffff, 0.5);
     directionalLight.position.set(50, 100, 50);
     scene.add(directionalLight);
-
-    // Grid helper
-    const gridHelper = new THREE.GridHelper(500, 100, 0x00ffcc, 0x333333);
-    gridHelper.rotation.x = Math.PI / 2;
-    scene.add(gridHelper);
 
     // Plane with India Map
     let plane;
@@ -60,58 +67,18 @@ export function useThreeScene() {
       const geometry = new THREE.PlaneGeometry(planeWidth, planeHeight);
       const material = new THREE.MeshBasicMaterial({ map: texture });
       plane = new THREE.Mesh(geometry, material);
-      plane.rotation.x = -Math.PI / 2; // horizontal
       plane.position.set(0, 0, 0);
       scene.add(plane);
-
       scene.userData.plane = plane;
     });
 
-    // Example objects
-    const cube = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: 0xff0000 })
-    );
-    cube.position.set(10, 1, 0);
-    scene.add(cube);
-
-    const sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(0.5, 32, 32),
-      new THREE.MeshStandardMaterial({ color: 0x00ff00 })
-    );
-    sphere.position.set(-10, 1, 0);
-    scene.add(sphere);
-
-    // Optional text canvas
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 512;
-    const ctx = canvas.getContext("2d");
-    canvasRef.current = ctx;
-
-    const textTexture = new THREE.CanvasTexture(canvas);
-    textTexture.minFilter = THREE.LinearFilter;
-    textureRef.current = textTexture;
-
-    const textPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(canvas.width / 100, canvas.height / 100),
-      new THREE.MeshBasicMaterial({
-        map: textTexture,
-        transparent: true,
-        side: THREE.DoubleSide,
-      })
-    );
-    textPlane.position.z = 5;
-    scene.add(textPlane);
-
-    // Raycaster for hover + click-to-zoom
+    // Raycaster for click-to-zoom
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
 
     function onMouseMove(event) {
       mouse.x = (event.clientX / mount.clientWidth) * 2 - 1;
       mouse.y = -(event.clientY / mount.clientHeight) * 2 + 1;
-
       if (!plane) return;
 
       raycaster.setFromCamera(mouse, camera);
@@ -122,21 +89,23 @@ export function useThreeScene() {
     function onClick(event) {
       mouse.x = (event.clientX / mount.clientWidth) * 2 - 1;
       mouse.y = -(event.clientY / mount.clientHeight) * 2 + 1;
-
       if (!plane) return;
 
       raycaster.setFromCamera(mouse, camera);
       const intersects = raycaster.intersectObject(plane);
       if (intersects.length > 0) {
         const point = intersects[0].point;
-        // Animate camera to point
+
         gsap.to(camera.position, {
-        x: point.x + 20,   // stay slightly away
-        y: point.y + 20,   // keep some height
-        z: point.z + 20,   // pull back a little
-        duration: 1.5,
-        onUpdate: () => camera.lookAt(point),
-    });
+          x: point.x,
+          y: point.y,
+          z: 50,
+          duration: 1.5,
+          onUpdate: () => {
+            orbitControls.target.set(point.x, point.y, 0);
+            orbitControls.update();
+          },
+        });
       }
     }
 
@@ -144,12 +113,22 @@ export function useThreeScene() {
     window.addEventListener("click", onClick);
 
     // Animate loop
-    const clock = new THREE.Clock();
     const animate = () => {
-      const delta = clock.getDelta();
-      controls.update(delta);
-      renderer.render(scene, camera);
       requestAnimationFrame(animate);
+
+      const delta = clock.getDelta();
+
+      if (controlMode === "orbit") {
+        orbitControls.enabled = true;
+        orbitControls.update();
+        flyControls.enabled = false;
+      } else {
+        flyControls.enabled = true;
+        flyControls.update(delta);
+        orbitControls.enabled = false;
+      }
+
+      renderer.render(scene, camera);
     };
     animate();
 
@@ -169,7 +148,7 @@ export function useThreeScene() {
       renderer.dispose();
       if (mount && renderer.domElement) mount.removeChild(renderer.domElement);
     };
-  }, []);
+  }, [controlMode]);
 
   return { mountRef, canvasRef, textureRef };
 }
